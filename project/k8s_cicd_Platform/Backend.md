@@ -74,28 +74,25 @@ flowchart LR
 
 ## Artifact & Registry Management｜映像與 Registry 整合
 
-### Domain Model｜版本與目標關聯
+### Image & Version Management｜映像與版本管理
 
 ```mermaid
-erDiagram
-    SOURCE_REGISTRY ||--o{ REGISTRY_RELATION : "source"
-    TARGET_REGISTRY ||--o{ REGISTRY_RELATION : "destination"
-    SOURCE_REGISTRY ||--o{ ARTIFACT : "origin"
-    ARTIFACT ||--o{ ARTIFACT_VERSION : "has"
-    ARTIFACT_VERSION ||--o{ VERSION_TARGET : "sync status"
-    REGISTRY_RELATION ||--o{ VERSION_TARGET : "route"
-    VERSION_TARGET ||--o{ PLATFORM_MANIFEST : "contains"
-    ARTIFACT ||--o{ PUSH_TASK : "queued for"
-    REGISTRY_RELATION ||--o{ PUSH_TASK : "destination"
+flowchart LR
+    A["External OCI Registry"] --> B["Resolve Image Metadata"]
+    B --> C["Select Version and Platform"]
+    C --> D["Image Synchronization"]
+    D --> H["Harbor"]
+    D --> G["Google Artifact Registry"]
+    H --> V["Verify Published Image"]
+    G --> V
 ```
 
-此圖為概念模型，非實際資料庫結構。平台分開管理：
+此圖描述映像管理與同步的功能流程，而非實際資料庫結構。
 
-- **Artifact**：受管理的來源映像與白名單設定。
-- **Artifact Version**：Tag、來源 Digest 與版本資訊；同名 Tag 可能指向更新後內容。
-- **Registry Relation**：來源 Registry 與目標 Registry 的路徑／專案關聯；同一來源可對應多個目的地。
-- **Version Target**：同一版本在各目標的存在狀態、啟停、Digest 與平台資訊。
-- **Push Task / History**：待執行工作與已完成操作的可追蹤紀錄。
+- **來源與目標管理**：同一來源映像可同步至不同 Registry 目的地，由平台管理目標路徑與版本同步資訊。
+- **版本與平台管理**：透過 Tag、OCI Manifest、Digest 與 OS／Architecture 描述映像內容，區分單平台與多平台映像。
+- **遠端狀態管理**：各 Registry 的映像存在狀態與完整性檢查獨立處理，使同一版本在不同目的地的同步狀態可以分別查詢。
+- **同步與查核**：將映像推送建模為可追蹤的任務，並在傳輸後驗證目的地內容，保留執行結果及失敗資訊。
 
 ### Registry Integration｜外部來源與目標
 
@@ -103,7 +100,7 @@ erDiagram
 
 | Capability | Description |
 | --- | --- |
-| Registry Relation | 依目標服務類型解析目標 Repository、關聯路徑及認證方式 |
+| Destination Mapping | 依目標 Registry 類型處理 Repository 路徑與認證方式 |
 | Remote Discovery | 查詢遠端 Repository、Tag、Manifest、Platform 與 Digest |
 | Image Synchronization | 從來源解析 Manifest／Index、選擇平台、複製 Blob 與 Manifest，最後發布目標 Tag |
 | Existing Image Association | 將遠端既有版本建立管理關聯；保留來源 Digest 與目標 Digest 的差別 |
@@ -118,11 +115,11 @@ Tag 是可讀的版本名稱，Digest 則用於描述具體 Manifest 內容。�
 
 | Digest / Metadata | Purpose |
 | --- | --- |
-| Source Manifest Digest | 來源在建立任務時解析出的內容識別，執行時重新校核 |
-| Target Manifest Digest | 成功推送或已確認遠端關聯的目標內容識別 |
-| Platform Manifest Digest | 個別 OS／Architecture 的映像內容識別 |
-| Remote Inspection Digest | 目前 Registry 查核回傳的內容識別 |
-| Expected SHA-256 Checksum | 可選用的外部來源完整性驗證資料 |
+| 來源映像摘要值 | 來源在建立任務時解析出的內容識別，執行時重新校核 |
+| 目標映像摘要值 | 成功推送或已確認遠端關聯的目標內容識別 |
+| 個別平台摘要值 | 個別 OS／Architecture 的映像內容識別 |
+| 遠端即時查核摘要值 | 目前 Registry 查核回傳的內容識別 |
+| 預期 SHA-256 校驗值 | 可選用的外部來源完整性驗證資料 |
 
 對有設定來源校驗的 Artifact，在產生 Registry 推送副作用前比對預期 SHA-256 與實際來源內容，並記錄成功／失敗。實際推送後重新查詢目標 Tag；確認遠端結果後才提交版本與目標平台資料。
 
